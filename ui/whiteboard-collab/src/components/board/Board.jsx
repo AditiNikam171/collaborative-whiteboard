@@ -1,108 +1,102 @@
-import React from 'react';
-import io from 'socket.io-client';
+import React, { Component } from "react";
+import { io } from "socket.io-client";
+import "./style.css";
 
-import './style.css';
+class Board extends Component {
+  socket = io("http://localhost:5000");
+  timeout = null;
+  isDrawing = false;
+  ctx = null;
 
-class Board extends React.Component {
+  componentDidMount() {
+    this.initCanvas();
+    this.listenSocket();
+  }
 
-    timeout;
-    socket = io.connect("http://localhost:5000");
-
-    ctx;
-    isDrawing = false;
-
-    constructor(props) {
-        super(props);
-
-        this.socket.on("canvas-data", function(data){
-
-            var root = this;
-            var interval = setInterval(function(){
-                if(root.isDrawing) return;
-                root.isDrawing = true;
-                clearInterval(interval);
-                var image = new Image();
-                var canvas = document.querySelector('#board');
-                var ctx = canvas.getContext('2d');
-                image.onload = function() {
-                    ctx.drawImage(image, 0, 0);
-
-                    root.isDrawing = false;
-                };
-                image.src = data;
-            }, 200)
-        })
+  componentDidUpdate(prevProps) {
+    if (prevProps.color !== this.props.color) {
+      this.ctx.strokeStyle = this.props.color;
     }
-
-    componentDidMount() {
-        this.drawOnCanvas();
+    if (prevProps.size !== this.props.size) {
+      this.ctx.lineWidth = this.props.size;
     }
+  }
 
-    componentWillReceiveProps(newProps) {
-        this.ctx.strokeStyle = newProps.color;
-        this.ctx.lineWidth = newProps.size;
-    }
+  listenSocket = () => {
+    this.socket.on("canvas-data", (data) => {
+      if (this.isDrawing) return;
 
-    drawOnCanvas() {
-        var canvas = document.querySelector('#board');
-        this.ctx = canvas.getContext('2d');
-        var ctx = this.ctx;
+      const image = new Image();
+      const canvas = document.getElementById("board");
+      const ctx = canvas.getContext("2d");
 
-        var sketch = document.querySelector('#sketch');
-        var sketch_style = getComputedStyle(sketch);
-        canvas.width = parseInt(sketch_style.getPropertyValue('width'));
-        canvas.height = parseInt(sketch_style.getPropertyValue('height'));
+      image.onload = () => {
+        ctx.drawImage(image, 0, 0);
+      };
 
-        var mouse = {x: 0, y: 0};
-        var last_mouse = {x: 0, y: 0};
+      image.src = data;
+    });
+  };
 
-        /* Mouse Capturing Work */
-        canvas.addEventListener('mousemove', function(e) {
-            last_mouse.x = mouse.x;
-            last_mouse.y = mouse.y;
+  initCanvas = () => {
+    const canvas = document.getElementById("board");
+    this.ctx = canvas.getContext("2d");
 
-            mouse.x = e.pageX - this.offsetLeft;
-            mouse.y = e.pageY - this.offsetTop;
-        }, false);
+    const sketch = document.getElementById("sketch");
+    const style = getComputedStyle(sketch);
 
+    canvas.width = parseInt(style.getPropertyValue("width"));
+    canvas.height = parseInt(style.getPropertyValue("height"));
 
-        /* Drawing on Paint App */
-        ctx.lineWidth = this.props.size;
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = this.props.color;
+    const mouse = { x: 0, y: 0 };
+    const lastMouse = { x: 0, y: 0 };
 
-        canvas.addEventListener('mousedown', function(e) {
-            canvas.addEventListener('mousemove', onPaint, false);
-        }, false);
+    canvas.addEventListener("mousemove", (e) => {
+      lastMouse.x = mouse.x;
+      lastMouse.y = mouse.y;
 
-        canvas.addEventListener('mouseup', function() {
-            canvas.removeEventListener('mousemove', onPaint, false);
-        }, false);
+      mouse.x = e.offsetX;
+      mouse.y = e.offsetY;
+    });
 
-        var root = this;
-        var onPaint = function() {
-            ctx.beginPath();
-            ctx.moveTo(last_mouse.x, last_mouse.y);
-            ctx.lineTo(mouse.x, mouse.y);
-            ctx.closePath();
-            ctx.stroke();
+    this.ctx.lineJoin = "round";
+    this.ctx.lineCap = "round";
+    this.ctx.strokeStyle = this.props.color;
+    this.ctx.lineWidth = this.props.size;
 
-            if(root.timeout != undefined) clearTimeout(root.timeout);
-            root.timeout = setTimeout(function(){
-                var base64ImageData = canvas.toDataURL("image/png");
-                root.socket.emit("canvas-data", base64ImageData);
-            }, 1000)
-        };
-    }
+    const onPaint = () => {
+      this.ctx.beginPath();
+      this.ctx.moveTo(lastMouse.x, lastMouse.y);
+      this.ctx.lineTo(mouse.x, mouse.y);
+      this.ctx.closePath();
+      this.ctx.stroke();
 
-    render() {
-        return (
-            <div class="sketch" id="sketch">
-                <canvas className="board" id="board"></canvas>
-            </div>
-        )
-    }
+      if (this.timeout) clearTimeout(this.timeout);
+
+      this.timeout = setTimeout(() => {
+        const base64ImageData = canvas.toDataURL("image/png");
+        this.socket.emit("canvas-data", base64ImageData);
+      }, 500);
+    };
+
+    canvas.addEventListener("mousedown", () => {
+      this.isDrawing = true;
+      canvas.addEventListener("mousemove", onPaint);
+    });
+
+    canvas.addEventListener("mouseup", () => {
+      this.isDrawing = false;
+      canvas.removeEventListener("mousemove", onPaint);
+    });
+  };
+
+  render() {
+    return (
+      <div className="sketch" id="sketch">
+        <canvas className="board" id="board"></canvas>
+      </div>
+    );
+  }
 }
 
-export default Board
+export default Board;

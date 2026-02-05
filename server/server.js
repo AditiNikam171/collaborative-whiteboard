@@ -1,17 +1,31 @@
-var app = require('express')();
-var http = require('http').createServer(app);
-var io = require('socket.io')(http);
+const express = require("express");
+const http = require("http");
+const { Server } = require("socket.io");
+const cors = require("cors");
 
-io.on('connection', (socket)=> {
-      console.log('User Online');
+const app = express();
+app.use(cors());
 
-      socket.on('canvas-data', (data)=> {
-            socket.broadcast.emit('canvas-data', data);
-            
-      })
-})
+const server = http.createServer(app);
 
-var server_port = process.env.YOUR_PORT || process.env.PORT || 5000;
-http.listen(server_port, () => {
-    console.log("Started on : "+ server_port);
-})
+const io = new Server(server, {
+  cors: {
+    origin: "*",
+    methods: ["GET", "POST"]
+  }
+});
+
+io.on("connection", (socket) => {
+  console.log("User Connected:", socket.id);
+
+  socket.on("canvas-data", (data) => {
+    socket.broadcast.emit("canvas-data", data);
+  });
+
+  socket.on("disconnect", () => {
+    console.log("User Disconnected:", socket.id);
+  });
+});
+
+const PORT = process.env.PORT || 5000;
+server.listen(PORT, () => console.log("Server running on port " + PORT));
